@@ -37,7 +37,7 @@ Aplicação web para cadastro de usuários e registro de ponto por reconheciment
 Clone o repositório e entre na pasta do projeto:
 
 ```bash
-git clone <URL-DO-REPOSITORIO>
+git clone https://github.com/Volcanogamer/reconhecimentoFacial.git
 cd reconhecimentoFacial
 ```
 
