@@ -72,7 +72,7 @@ class Command(BaseCommand):
                 treinamento.save()
 
                 total_embeddings += 1
-                print(f'Embedding salvo para {usuario.id_usuario} ({len(embeddings)} amostras).')
+                print(f'Embedding salvo para {usuario.id_usuario} - {usuario.nome} ({len(embeddings)} amostras).')
 
         # Mostra quantos erros ocorreram e quantos usuários foram processados com sucesso
         self.stdout.write(self.style.ERROR(f'Total de erros: {erro_count}'))

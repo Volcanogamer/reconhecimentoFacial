@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-4">
+    <div class="text-start mb-4">
+        <a href="{% url 'dashboard_experimento_detalhes' tentativa.experimento_id %}" class="btn btn-outline-light mb-3">Voltar à sessão</a>
+        <h1>Captura experimental</h1>
+        <p class="mb-1"><strong>Sessão:</strong> {{ tentativa.experimento.nome }}</p>
+        <p class="mb-1"><strong>Participante esperado:</strong> {% if tentativa.participante_desconhecido %}Pessoa não cadastrada{% else %}{{ tentativa.participante_esperado.nome }}{% endif %}</p>
+        <p><strong>Condição e repetição:</strong> {{ tentativa.get_condicao_display }} · {{ tentativa.repeticao }}</p>
+    </div>
+
+    <div class="row justify-content-center g-4">
+        <div class="col-lg-7">
+            <video id="camera" autoplay playsinline class="w-100 rounded border border-secondary" style="max-width: 720px; transform: scaleX(-1);"></video>
+            <div class="d-flex gap-2 justify-content-center mt-3">
+                <button id="iniciar-camera" class="btn btn-outline-info">Ativar câmera</button>
+                <button id="capturar" class="btn btn-warning" disabled>Capturar e reconhecer</button>
+            </div>
+            <div id="mensagem" class="alert mt-3 d-none" role="status"></div>
+            <div id="resultado" class="card bg-dark text-light border-secondary mt-3 d-none text-start">
+                <div class="card-body">
+                    <h2 class="h5">Resultado da tentativa</h2>
+                    <p><strong>Classificação:</strong> <span id="classificacao"></span></p>
+                    <p><strong>Usuário reconhecido:</strong> <span id="usuario-reconhecido"></span></p>
+                    <p><strong>Distância euclidiana:</strong> <span id="distancia"></span></p>
+                    <p><strong>Threshold experimental:</strong> <span id="threshold"></span></p>
+                    <p class="mb-0"><strong>Processamento:</strong> <span id="tempo"></span> ms</p>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(() => {
+    const video = document.getElementById('camera');
+    const startButton = document.getElementById('iniciar-camera');
+    const captureButton = document.getElementById('capturar');
+    const message = document.getElementById('mensagem');
+    let stream = null;
+    let processando = false;
+
+    function mostrarMensagem(texto, tipo) {
+        message.textContent = texto;
+        message.className = `alert alert-${tipo} mt-3`;
+    }
+
+    function pararCamera() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+            stream = null;
+        }
+    }
+
+    startButton.addEventListener('click', async () => {
+        try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true });
+            video.srcObject = stream;
+            captureButton.disabled = false;
+            startButton.disabled = true;
+            mostrarMensagem('Câmera pronta. Confira a condição experimental antes de capturar.', 'info');
+        } catch (error) {
+            mostrarMensagem(`Não foi possível acessar a câmera: ${error.message}`, 'danger');
+        }
+    });
+
+    captureButton.addEventListener('click', async () => {
+        if (processando || !stream || !video.videoWidth) return;
+        processando = true;
+        captureButton.disabled = true;
+        mostrarMensagem('Imagem capturada. Processando reconhecimento facial…', 'info');
+
+        const canvas = document.createElement('canvas');
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        const imagem = canvas.toDataURL('image/jpeg');
+        pararCamera();
+
+        try {
+            const response = await fetch("{% url 'api_processar_tentativa_experimental' tentativa.pk %}", {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': '{{ csrf_token }}'
+                },
+                body: JSON.stringify({ imagem })
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.erro || 'Falha ao processar a tentativa.');
+
+            document.getElementById('classificacao').textContent = data.classificacao;
+            document.getElementById('usuario-reconhecido').textContent = data.usuario_reconhecido || 'Nenhum';
+            document.getElementById('distancia').textContent = data.distancia_euclidiana ?? 'Não disponível';
+            document.getElementById('threshold').textContent = data.threshold;
+            document.getElementById('tempo').textContent = data.tempo_processamento_ms;
+            document.getElementById('resultado').classList.remove('d-none');
+            mostrarMensagem('Resultado salvo no banco de dados do experimento.', 'success');
+        } catch (error) {
+            mostrarMensagem(error.message, 'danger');
+            captureButton.disabled = false;
+        } finally {
+            processando = false;
+        }
+    });
+
+    window.addEventListener('beforeunload', pararCamera);
+})();
+</script>
+{% endblock %}

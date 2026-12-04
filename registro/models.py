@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 from django.core.exceptions import ValidationError
 from django.utils.text import slugify
@@ -80,3 +81,129 @@ class RegistroPonto(models.Model):
 
     def __str__(self):
         return f"{self.usuario.nome} - {self.tipo} em {self.data} {self.hora}"
+
+
+class ExperimentoFacial(models.Model):
+    """Agrupa uma sessão de coleta experimental, sem relação com o ponto real."""
+
+    nome = models.CharField(max_length=150)
+    criado_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='experimentos_faciais_criados',
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-criado_em', '-id']
+        verbose_name = 'Experimento facial'
+        verbose_name_plural = 'Experimentos faciais'
+
+    def __str__(self):
+        return self.nome
+
+
+class TentativaExperimento(models.Model):
+    """Metadados e resultado de uma captura experimental individual."""
+
+    class Condicao(models.TextChoices):
+        T1 = 'T1', 'T1 – Frente e boa iluminação'
+        T2 = 'T2', 'T2 – Frente e pouca iluminação'
+        T3 = 'T3', 'T3 – Variação de posicionamento facial'
+        T4 = 'T4', 'T4 – Diferentes distâncias da webcam'
+        T5 = 'T5', 'T5 – Utilização de óculos'
+
+    class Classificacao(models.TextChoices):
+        RECONHECIMENTO_CORRETO = 'RECONHECIMENTO_CORRETO', 'Reconhecimento correto'
+        FALSA_REJEICAO = 'FALSA_REJEICAO', 'Falsa rejeição'
+        FALSA_ACEITACAO = 'FALSA_ACEITACAO', 'Falsa aceitação'
+        IDENTIFICACAO_INCORRETA = 'IDENTIFICACAO_INCORRETA', 'Identificação incorreta'
+        REJEICAO_CORRETA = 'REJEICAO_CORRETA', 'Rejeição correta'
+        FALHA_DE_DETECCAO = 'FALHA_DE_DETECCAO', 'Falha de detecção'
+
+    experimento = models.ForeignKey(
+        ExperimentoFacial,
+        on_delete=models.CASCADE,
+        related_name='tentativas',
+    )
+    participante_esperado = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='tentativas_experimentais_esperadas',
+        help_text='Deixe vazio quando a pessoa testada não estiver cadastrada.',
+    )
+    participante_desconhecido = models.BooleanField(default=False)
+    condicao = models.CharField(max_length=2, choices=Condicao.choices)
+    repeticao = models.PositiveSmallIntegerField()
+
+    usuario_reconhecido = models.ForeignKey(
+        Usuario,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name='tentativas_experimentais_reconhecidas',
+    )
+    distancia_euclidiana = models.FloatField(
+        null=True,
+        blank=True,
+        help_text='Menor distância original calculada nesta tentativa.',
+    )
+    threshold = models.FloatField(default=0.9)
+    tempo_processamento_ms = models.DecimalField(
+        max_digits=12,
+        decimal_places=3,
+        null=True,
+        blank=True,
+        help_text='Tempo de processamento do reconhecimento, em milissegundos.',
+    )
+    classificacao = models.CharField(
+        max_length=32,
+        choices=Classificacao.choices,
+        null=True,
+        blank=True,
+        help_text='Fica vazio enquanto a tentativa ainda não foi processada.',
+    )
+    criado_em = models.DateTimeField(auto_now_add=True)
+    processado_em = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-criado_em', '-id']
+        verbose_name = 'Tentativa experimental'
+        verbose_name_plural = 'Tentativas experimentais'
+        indexes = [
+            models.Index(fields=['condicao', 'repeticao']),
+            models.Index(fields=['participante_esperado', 'condicao']),
+            models.Index(fields=['classificacao']),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    models.Q(participante_desconhecido=True, participante_esperado__isnull=True)
+                    | models.Q(participante_desconhecido=False, participante_esperado__isnull=False)
+                ),
+                name='tentativa_identidade_esperada_consistente',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(repeticao__gte=1),
+                name='tentativa_repeticao_positiva',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(threshold__gt=0),
+                name='tentativa_threshold_positivo',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(distancia_euclidiana__isnull=True) | models.Q(distancia_euclidiana__gte=0),
+                name='tentativa_distancia_nao_negativa',
+            ),
+            models.CheckConstraint(
+                condition=models.Q(tempo_processamento_ms__isnull=True) | models.Q(tempo_processamento_ms__gte=0),
+                name='tentativa_tempo_nao_negativo',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.experimento} – {self.condicao}, repetição {self.repeticao}'

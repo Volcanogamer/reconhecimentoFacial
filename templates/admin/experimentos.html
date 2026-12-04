@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-4 text-start">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h1>Experimentos de Reconhecimento Facial</h1>
+            <p class="text-light-emphasis mb-0">Crie uma sessão para organizar as tentativas do estudo.</p>
+        </div>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Voltar ao dashboard</a>
+    </div>
+
+    <div class="row g-4">
+        <section class="col-lg-5">
+            <div class="card bg-dark text-light border-secondary">
+                <div class="card-body">
+                    <h2 class="h4">Novo experimento</h2>
+                    <form method="post">
+                        {% csrf_token %}
+                        {% for field in form %}
+                            <div class="mb-3">
+                                <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+                                {{ field }}
+                                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+                            </div>
+                        {% endfor %}
+                        {% for error in form.non_field_errors %}<div class="alert alert-danger">{{ error }}</div>{% endfor %}
+                        <button type="submit" class="btn btn-primary">Criar sessão</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <section class="col-lg-7">
+            <div class="card bg-dark text-light border-secondary">
+                <div class="card-body">
+                    <h2 class="h4">Sessões existentes</h2>
+                    {% if experimentos %}
+                        <div class="table-responsive">
+                            <table class="table table-dark table-striped align-middle">
+                                <thead><tr><th>Experimento</th><th>Criado em</th><th>Tentativas</th><th></th></tr></thead>
+                                <tbody>
+                                    {% for experimento in experimentos %}
+                                        <tr>
+                                            <td>{{ experimento.nome }}</td>
+                                            <td>{{ experimento.criado_em|date:'d/m/Y H:i' }}</td>
+                                            <td>{{ experimento.tentativas.count }}</td>
+                                            <td><a class="btn btn-sm btn-outline-info" href="{% url 'dashboard_experimento_detalhes' experimento.pk %}">Abrir</a></td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="mb-0">Ainda não há sessões experimentais.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}

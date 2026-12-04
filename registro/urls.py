@@ -26,6 +26,27 @@ urlpatterns = [
     
     # Dashboard
     path('dashboard/', views.dashboard, name='dashboard'),
+    path('dashboard/experimentos/', views.dashboard_experimentos, name='dashboard_experimentos'),
+    path(
+        'dashboard/experimentos/<int:experimento_id>/',
+        views.dashboard_experimento_detalhes,
+        name='dashboard_experimento_detalhes',
+    ),
+    path(
+        'dashboard/experimentos/desempenho/',
+        views.dashboard_desempenho_experimentos,
+        name='dashboard_desempenho_experimentos',
+    ),
+    path(
+        'dashboard/experimentos/tentativas/<int:tentativa_id>/capturar/',
+        views.dashboard_experimento_capturar,
+        name='dashboard_experimento_capturar',
+    ),
+    path(
+        'dashboard/experimentos/tentativas/<int:tentativa_id>/processar/',
+        views.api_processar_tentativa_experimental,
+        name='api_processar_tentativa_experimental',
+    ),
     path('login/', views.login, name='login'),
     path('dashboard/usuarios/', views.dashboard_usuarios, name='dashboard_usuarios'),
     path('dashboard/treinamentos/', views.dashboard_treinamentos, name='dashboard_treinamentos'),

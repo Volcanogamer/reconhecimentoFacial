@@ -1,0 +1,182 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-4 text-start">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h1>{{ experimento.nome }}</h1>
+            <p class="text-light-emphasis mb-0">
+                Cada tentativa é salva antes da captura para registrar a identidade esperada.
+            </p>
+        </div>
+        <a href="{% url 'dashboard_experimentos' %}" class="btn btn-outline-light">
+            Voltar aos experimentos
+        </a>
+    </div>
+
+    <div class="alert alert-info" role="alert">
+        O sistema registra automaticamente a identidade esperada
+        e calcula o número da repetição conforme a sessão e a
+        condição experimental selecionada.
+    </div>
+
+    <div class="row g-4">
+        <section class="col-lg-5">
+            <div class="card bg-dark text-light border-secondary">
+                <div class="card-body">
+                    <h2 class="h4">Preparar tentativa</h2>
+
+                    <form method="post" id="tentativa-form">
+                        {% csrf_token %}
+
+                        <div class="mb-3" id="campo-participante">
+                            <label class="form-label" for="{{ form.participante_esperado.id_for_label }}">
+                                {{ form.participante_esperado.label }}
+                            </label>
+
+                            {{ form.participante_esperado }}
+
+                            {% for error in form.participante_esperado.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        <div class="form-check mb-3">
+                            {{ form.participante_desconhecido }}
+
+                            <label class="form-check-label" for="{{ form.participante_desconhecido.id_for_label }}">
+                                {{ form.participante_desconhecido.label }}
+                            </label>
+
+                            {% for error in form.participante_desconhecido.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+
+                        {% for field in form %}
+                        {% if field.name == 'condicao' %}
+                        <div class="mb-3">
+                            <label class="form-label" for="{{ field.id_for_label }}">
+                                {{ field.label }}
+                            </label>
+
+                            {{ field }}
+
+                            {% for error in field.errors %}
+                            <div class="text-danger small">{{ error }}</div>
+                            {% endfor %}
+                        </div>
+                        {% endif %}
+                        {% endfor %}
+
+                        {% for error in form.non_field_errors %}
+                        <div class="alert alert-danger">{{ error }}</div>
+                        {% endfor %}
+
+                        <button type="submit" class="btn btn-primary">
+                            Registrar identidade e tentativa
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </section>
+
+        <section class="col-lg-7">
+            <div class="card bg-dark text-light border-secondary">
+                <div class="card-body">
+                    <h2 class="h4">Tentativas registradas</h2>
+
+                    {% if tentativas %}
+                    <div class="table-responsive">
+                        <table class="table table-dark table-striped align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Participante esperado</th>
+                                    <th>Condição</th>
+                                    <th>Repetição</th>
+                                    <th>Status</th>
+                                    <th>Registrada em</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+                                {% for tentativa in tentativas %}
+                                <tr>
+                                    <td>
+                                        {% if tentativa.participante_desconhecido %}
+                                        Pessoa não cadastrada
+                                        {% else %}
+                                        {{ tentativa.participante_esperado.nome }}
+                                        {% endif %}
+                                    </td>
+
+                                    <td>{{ tentativa.get_condicao_display }}</td>
+
+                                    <td>{{ tentativa.repeticao }}</td>
+
+                                    <td>
+                                        {% if tentativa.classificacao %}
+                                        {{ tentativa.get_classificacao_display }}
+                                        {% else %}
+                                        Pendente de captura
+                                        {% endif %}
+                                    </td>
+
+                                    <td>
+                                        {{ tentativa.criado_em|date:'d/m/Y H:i:s' }}
+                                    </td>
+
+                                    <td>
+                                        {% if not tentativa.classificacao %}
+                                        <a class="btn btn-sm btn-outline-warning"
+                                            href="{% url 'dashboard_experimento_capturar' tentativa.pk %}">
+                                            Capturar
+                                        </a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% else %}
+                    <p class="mb-0">
+                        Nenhuma tentativa registrada nesta sessão.
+                    </p>
+                    {% endif %}
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<script>
+    (() => {
+        const desconhecido = document.getElementById(
+            '{{ form.participante_desconhecido.id_for_label }}'
+        );
+
+        const campoParticipante = document.getElementById(
+            'campo-participante'
+        );
+
+        const participante = document.getElementById(
+            '{{ form.participante_esperado.id_for_label }}'
+        );
+
+        const atualizarParticipante = () => {
+            campoParticipante.hidden = desconhecido.checked;
+            participante.disabled = desconhecido.checked;
+
+            if (desconhecido.checked) {
+                participante.value = '';
+            }
+        };
+
+        desconhecido.addEventListener('change', atualizarParticipante);
+
+        atualizarParticipante();
+    })();
+</script>
+
+{% endblock %}

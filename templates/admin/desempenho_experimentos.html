@@ -1,0 +1,96 @@
+{% extends 'base.html' %}
+{% block content %}
+<div class="container py-4 text-start">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h1>Desempenho do Sistema</h1>
+            <p class="text-light-emphasis mb-0">Indicadores calculados a partir das tentativas experimentais processadas.</p>
+        </div>
+        <a href="{% url 'dashboard' %}" class="btn btn-outline-light">Voltar ao dashboard</a>
+    </div>
+
+    <form method="get" class="card bg-dark text-light border-secondary mb-4">
+        <div class="card-body row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label" for="filtro-condicao">Condição experimental</label>
+                <select class="form-select" name="condicao" id="filtro-condicao">
+                    <option value="">Todas</option>
+                    {% for codigo, rotulo in condicoes %}
+                        <option value="{{ codigo }}" {% if condicao_selecionada == codigo %}selected{% endif %}>{{ rotulo }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label" for="filtro-participante">Participante esperado</label>
+                <select class="form-select" name="participante" id="filtro-participante">
+                    <option value="">Todos</option>
+                    <option value="desconhecido" {% if participante_selecionado == 'desconhecido' %}selected{% endif %}>Pessoa não cadastrada</option>
+                    {% for usuario in participantes %}
+                        <option value="{{ usuario.pk }}" {% if participante_selecionado == usuario.pk|stringformat:'s' %}selected{% endif %}>{{ usuario.nome }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-grid"><button class="btn btn-primary" type="submit">Filtrar</button></div>
+        </div>
+    </form>
+
+    {% if total_realizadas %}
+        <div class="row g-3 mb-4">
+            <div class="col-md-6 col-xl-3"><div class="card bg-dark text-light border-secondary h-100"><div class="card-body"><h2 class="h6">Tentativas processadas</h2><div class="display-6">{{ total_realizadas }}</div><small>{{ pendentes }} pendentes não incluídas nos indicadores</small></div></div></div>
+            <div class="col-md-6 col-xl-3"><div class="card bg-dark text-light border-secondary h-100"><div class="card-body"><h2 class="h6">Reconhecimento correto</h2><div class="display-6">{% if taxa_corretos != None %}{{ taxa_corretos }}%{% else %}N/D{% endif %}</div><small>{{ corretos }} / {{ denominador_corretos }} tentativas válidas com pessoa cadastrada detectada</small></div></div></div>
+            <div class="col-md-6 col-xl-3"><div class="card bg-dark text-light border-secondary h-100"><div class="card-body"><h2 class="h6">FAR</h2><div class="display-6">{% if taxa_far != None %}{{ taxa_far }}%{% else %}N/D{% endif %}</div><small>{{ falsas_aceitacoes }} / {{ denominador_far }} tentativas válidas com pessoa não cadastrada detectada</small></div></div></div>
+            <div class="col-md-6 col-xl-3"><div class="card bg-dark text-light border-secondary h-100"><div class="card-body"><h2 class="h6">FRR</h2><div class="display-6">{% if taxa_frr != None %}{{ taxa_frr }}%{% else %}N/D{% endif %}</div><small>{{ falsas_rejeicoes }} / {{ denominador_frr }} tentativas válidas com pessoa cadastrada detectada</small></div></div></div>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-md-6 col-xl-3"><div class="card bg-dark text-light border-secondary h-100"><div class="card-body"><h2 class="h6">Rejeição correta</h2><div class="h3">{% if taxa_rejeicoes_corretas != None %}{{ taxa_rejeicoes_corretas }}%{% else %}N/D{% endif %}</div><small>{{ rejeicoes_corretas }} / {{ denominador_rejeicoes_corretas }} tentativas válidas com pessoa não cadastrada detectada</small></div></div></div>
+            <div class="col-md-6 col-xl-3"><div class="card bg-dark text-light border-secondary h-100"><div class="card-body"><h2 class="h6">Identificações incorretas</h2><div class="h3">{{ identificacoes_incorretas }}</div><small>Contagem de classificações</small></div></div></div>
+            <div class="col-md-6 col-xl-3"><div class="card bg-dark text-light border-secondary h-100"><div class="card-body"><h2 class="h6">Falhas de detecção</h2><div class="h3">{{ falhas_deteccao }}</div><small>Registradas separadamente das rejeições</small></div></div></div>
+            <div class="col-md-6 col-xl-3"><div class="card bg-dark text-light border-secondary h-100"><div class="card-body"><h2 class="h6">Tempo médio</h2><div class="h3">{% if tempo_medio != None %}{{ tempo_medio|floatformat:3 }} ms{% else %}N/D{% endif %}</div><small>{{ tentativas_com_tempo }} tentativas com medição</small></div></div></div>
+        </div>
+
+        <section class="card bg-dark text-light border-secondary">
+            <div class="card-body">
+                <h2 class="h4">Comparação por condição</h2>
+                <p class="text-light-emphasis">As taxas de reconhecimento correto usam tentativas cadastradas com rosto detectado. FAR e rejeição correta usam tentativas não cadastradas com rosto detectado. FRR usa tentativas cadastradas com rosto detectado. Falhas de detecção ficam fora desses denominadores.</p>
+                <div style="height: 390px"><canvas id="grafico-condicoes" aria-label="Taxas por condição experimental"></canvas></div>
+                <p id="grafico-sem-denominador" class="small text-light-emphasis mt-2 mb-0 d-none">Algumas taxas aparecem sem valor quando ainda não há tentativas válidas para o respectivo denominador.</p>
+            </div>
+        </section>
+    {% else %}
+        <div class="alert alert-info">Ainda não há resultados experimentais processados para os filtros selecionados. As tentativas pendentes não geram indicadores.</div>
+    {% endif %}
+</div>
+
+{% if total_realizadas %}
+{{ chart_data|json_script:'chart-data' }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+(() => {
+    const data = JSON.parse(document.getElementById('chart-data').textContent);
+    const hasValues = [...data.reconhecimento_correto, ...data.far, ...data.frr].some(value => value !== null);
+    document.getElementById('grafico-sem-denominador').classList.toggle('d-none', hasValues);
+    new Chart(document.getElementById('grafico-condicoes'), {
+        type: 'bar',
+        data: {
+            labels: data.labels,
+            datasets: [
+                { label: 'Reconhecimento correto (%)', data: data.reconhecimento_correto, backgroundColor: '#2f9e44' },
+                { label: 'FAR (%)', data: data.far, backgroundColor: '#f03e3e' },
+                { label: 'FRR (%)', data: data.frr, backgroundColor: '#fab005' }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: { beginAtZero: true, max: 100, ticks: { color: '#f0f4f8' }, grid: { color: '#415a77' } },
+                x: { ticks: { color: '#f0f4f8' }, grid: { color: '#415a77' } }
+            },
+            plugins: { legend: { labels: { color: '#f0f4f8' } } }
+        }
+    });
+})();
+</script>
+{% endif %}
+{% endblock %}
